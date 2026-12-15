@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Mô Phỏng Nhiệt Độ & Quá Nhiệt (Thermal Lab Pro)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for crisp technical icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Range Slider Styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 8px;
+            border-radius: 999px;
+            background: #1e293b;
+            border: 1px solid #334155;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -6px;
+            background-color: #38bdf8;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+            transition: transform 0.1s ease, background-color 0.2s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background-color: #7dd3fc;
+        }
+
+        /* Animations for Hardware Simulation */
+        @keyframes spin-fan {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .fan-blade {
+            transform-origin: center;
+            animation: spin-fan var(--fan-duration, 2s) linear infinite;
+        }
+
+        @keyframes shake-mild {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-1px, 1px) rotate(-0.3deg); }
+            50% { transform: translate(1px, -1px) rotate(0.3deg); }
+            75% { transform: translate(-1px, -1px) rotate(-0.2deg); }
+        }
+        @keyframes shake-intense {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            20% { transform: translate(-3px, 2px) rotate(-0.8deg); }
+            40% { transform: translate(3px, -2px) rotate(0.8deg); }
+            60% { transform: translate(-3px, -2px) rotate(-0.6deg); }
+            80% { transform: translate(2px, 3px) rotate(0.6deg); }
+        }
+        .animate-shake-mild {
+            animation: shake-mild 0.15s infinite;
+        }
+        .animate-shake-intense {
+            animation: shake-intense 0.08s infinite;
+        }
+
+        @keyframes pulse-danger {
+            0%, 100% { box-shadow: 0 0 15px rgba(239, 68, 68, 0.25), inset 0 0 15px rgba(239, 68, 68, 0.12); }
+            50% { box-shadow: 0 0 40px rgba(239, 68, 68, 0.7), inset 0 0 35px rgba(239, 68, 68, 0.35); }
+        }
+        .danger-glow {
+            animation: pulse-danger 0.9s infinite;
+        }
+
+        /* Heat Haze / Shimmer Effect when overheating */
+        @keyframes heat-wave {
+            0% { transform: translateY(0) scaleX(1); opacity: 0.2; }
+            50% { transform: translateY(-16px) scaleX(1.06); opacity: 0.65; }
+            100% { transform: translateY(-34px) scaleX(0.96); opacity: 0; }
+        }
+        .heat-shimmer-line {
+            animation: heat-wave 1.3s ease-in-out infinite;
+        }
+
+        /* Smoke Particle Animation */
+        @keyframes rise-smoke {
+            0% { transform: translateY(0) scale(0.5); opacity: 0.75; }
+            100% { transform: translateY(-100px) scale(2.4); opacity: 0; }
+        }
+        .smoke-particle {
+            position: absolute;
+            background: radial-gradient(circle, rgba(226,232,240,0.45) 0%, rgba(100,116,139,0) 70%);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: rise-smoke 2s ease-out forwards;
+        }
+
+        /* Hide scrollbars cleanly */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col selection:bg-sky-500 selection:text-white">
+
+    <!-- TOP NAVIGATION & DEVICE SELECTOR -->
+    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+                <!-- Brand Title -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                        <i class="fa-solid fa-temperature-high text-white text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-base sm:text-lg tracking-tight text-white flex items-center gap-2">
+                            THERMAL LAB <span class="text-[10px] uppercase px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/30 font-mono">v3.0 Ultra</span>
+                        </h1>
+                        <p class="text-xs text-slate-400">Mô phỏng Nhiệt Động Lực Học & Quá Nhiệt Phần Cứng</p>
+                    </div>
+                </div>
+
+                <!-- Audio & View Controls -->
+                <div class="flex items-center gap-2">
+                    <button id="btn-audio" onclick="toggleAudio()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition flex items-center gap-2 text-xs font-medium">
+                        <i id="icon-audio" class="fa-solid fa-volume-xmark text-slate-400"></i>
+                        <span id="text-audio" class="hidden sm:inline">Âm thanh: TẮT</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Device Selector Pills (6 Devices) -->
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" id="device-selector">
+                <!-- Buttons injected via JS -->
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN SIMULATION DASHBOARD -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 flex flex-col gap-5">
+
+        <!-- Status Alert Banner (Dynamic) -->
+        <div id="status-banner" class="rounded-2xl p-3.5 border transition-all duration-300 flex flex-wrap items-center justify-between gap-3 bg-emerald-950/30 border-emerald-500/30 text-emerald-300">
+            <div class="flex items-center gap-3">
+                <div id="status-icon-box" class="w-9 h-9 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0">
+                    <i id="status-icon" class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs uppercase font-mono tracking-wider opacity-75">Trạng thái:</span>
+                        <span id="status-badge" class="font-bold text-sm tracking-wide">HOẠT ĐỘNG BÌNH THƯỜNG</span>
+                    </div>
+                    <p id="status-desc" class="text-xs opacity-90 mt-0.5">Nhiệt độ lõi ổn định. Hệ thống tản nhiệt đáp ứng tốt mức tải hiện tại.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 text-xs font-mono">
+                <div class="bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800">
+                    <span class="text-slate-400">Throttle:</span>
+                    <span id="spec-throttle" class="text-amber-400 font-semibold ml-1">88°C</span>
+                </div>
+                <div class="bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800">
+                    <span class="text-slate-400">Ngắt nguồn:</span>
+                    <span id="spec-shutdown" class="text-rose-400 font-semibold ml-1">105°C</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- CENTER STAGE: VISUALIZER + TELEMETRY & CHART -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+            <!-- LEFT/CENTER: VISUAL HARDWARE SIMULATION (7 cols on lg) -->
+            <div id="visualizer-card" class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between relative overflow-hidden transition-all duration-300 min-h-[430px]">
+                <!-- Background Ambient Thermal Glow -->
+                <div id="thermal-bg-glow" class="absolute inset-0 pointer-events-none transition-opacity duration-500 opacity-10" style="background: radial-gradient(circle at center, #38bdf8 0%, transparent 70%);"></div>
+
+                <!-- Top Header inside Visualizer -->
+                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 relative z-10">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span id="device-category" class="text-[11px] font-mono uppercase tracking-wider text-sky-400 bg-sky-500/10 px-2.5 py-1 rounded-md border border-sky-500/20">FLAGSHIP SMARTPHONE</span>
+                            <span id="device-badge-extra" class="hidden text-[11px] font-mono uppercase tracking-wider text-purple-300 bg-purple-500/15 px-2.5 py-1 rounded-md border border-purple-500/30">Snapdragon 8 Elite Gen 5</span>
+                        </div>
+                        <h2 id="device-name" class="text-xl font-bold text-white mt-2">Samsung Galaxy S26 Ultra 5G</h2>
+                        <p id="device-specs" class="text-xs text-slate-400 font-mono mt-0.5">Snapdragon 8 Elite Gen 5 (3nm, 4.74GHz) • Buồng hơi Vapor Chamber • Khung Armor Aluminum</p>
+                    </div>
+
+                    <!-- Interactive Controls specifically for Galaxy S26 Ultra 5G -->
+                    <div id="s26-controls" class="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button onclick="toggleS26View()" id="btn-s26-view" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-sky-300 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-layer-group"></i>
+                            <span id="text-s26-view">Mặt Lưng X-Ray</span>
+                        </button>
+                        <button onclick="togglePrivacyDisplay()" id="btn-s26-privacy" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-300 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-eye-slash"></i>
+                            <span>Privacy Display</span>
+                        </button>
+                        <button onclick="toggleSPen()" id="btn-s26-spen" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-amber-300 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-pen-nib"></i>
+                            <span id="text-s26-spen">Rút S Pen</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Interactive Hardware Graphic Stage -->
+                <div class="relative my-3 flex-1 flex items-center justify-center min-h-[250px]" id="hardware-stage">
+                    <!-- Smoke Container -->
+                    <div id="smoke-container" class="absolute inset-0 pointer-events-none z-20 flex items-center justify-center"></div>
+
+                    <!-- Dynamic SVG Hardware Illustration -->
+                    <div id="hardware-graphic" class="w-full max-w-lg transition-transform duration-100 relative z-10 flex items-center justify-center">
+                        <!-- Injected dynamically based on selected machine -->
+                    </div>
+
+                    <!-- Thermal Shutdown / BSOD Overlay -->
+                    <div id="shutdown-overlay" class="hidden absolute inset-0 z-30 bg-slate-950/95 backdrop-blur-md rounded-xl border-2 border-rose-500/70 flex flex-col items-center justify-center p-6 text-center">
+                        <div class="w-16 h-16 rounded-full bg-rose-500/20 border border-rose-500 flex items-center justify-center mb-3 animate-bounce">
+                            <i class="fa-solid fa-power-off text-rose-500 text-3xl"></i>
+                        </div>
+                        <h3 class="text-lg sm:text-xl font-bold text-rose-400 tracking-wide uppercase">NGẮT NGUỒN KHẨN CẤP (THERMAL SHUTDOWN)</h3>
+                        <p class="text-xs sm:text-sm text-slate-300 max-w-md mt-2 leading-relaxed">
+                            Nhiệt độ lõi đã chạm ngưỡng giới hạn vật lý (<span id="shutdown-temp-val" class="font-mono font-bold text-rose-400">105°C</span>). Hệ thống tự động ngắt điện để bảo vệ chip & pin khỏi hư hại.
+                        </p>
+                        <button onclick="resetSystem()" class="mt-4 px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-xl shadow-lg shadow-rose-600/30 transition flex items-center gap-2 text-sm">
+                            <i class="fa-solid fa-rotate-right"></i> Khởi động lại & Làm mát thiết bị
+                        </button>
+                    </div>
+                </div>
+
+                <!-- S26 Ultra Spec Pills (Visible when S26 Ultra is selected) -->
+                <div id="s26-spec-strip" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 relative z-10">
+                    <div class="bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800/90 text-[11px]">
+                        <span class="text-slate-400 block">Màn hình</span>
+                        <span class="text-slate-200 font-semibold">6.9" LTPO AMOLED 120Hz</span>
+                    </div>
+                    <div class="bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800/90 text-[11px]">
+                        <span class="text-slate-400 block">Camera Quad</span>
+                        <span class="text-slate-200 font-semibold">200MP f/1.4 + 5x Tele</span>
+                    </div>
+                    <div class="bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800/90 text-[11px]">
+                        <span class="text-slate-400 block">Pin & Sạc</span>
+                        <span class="text-slate-200 font-semibold">5000mAh • Sạc 60W 3.0</span>
+                    </div>
+                    <div class="bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800/90 text-[11px]">
+                        <span class="text-slate-400 block">Khung & Bút</span>
+                        <span class="text-slate-200 font-semibold">Armor Aluminum • S Pen</span>
+                    </div>
+                </div>
+
+                <!-- Bottom Live Telemetry Strip (4 columns) -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 relative z-10 pt-3 border-t border-slate-800/80">
+                    <div class="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80">
+                        <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-microchip text-sky-400"></i> Xung nhịp CPU
+                        </div>
+                        <div class="font-mono font-bold text-sm sm:text-base text-white mt-0.5">
+                            <span id="telemetry-clock">4.74</span><span class="text-xs text-slate-400 ml-0.5">GHz</span>
+                        </div>
+                    </div>
+                    <div class="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80">
+                        <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-hand-holding-medical text-orange-400"></i> Nhiệt bề mặt vỏ
+                        </div>
+                        <div class="font-mono font-bold text-sm sm:text-base text-white mt-0.5">
+                            <span id="telemetry-surface">34.2</span><span class="text-xs text-slate-400 ml-0.5">°C</span>
+                        </div>
+                    </div>
+                    <div class="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80">
+                        <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-fan text-teal-400"></i> Tản nhiệt
+                        </div>
+                        <div class="font-mono font-bold text-sm sm:text-base text-white mt-0.5">
+                            <span id="telemetry-rpm">70</span><span id="telemetry-rpm-unit" class="text-xs text-slate-400 ml-1">% VC</span>
+                        </div>
+                    </div>
+                    <div class="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80">
+                        <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-bolt text-amber-400"></i> Công suất (TDP)
+                        </div>
+                        <div class="font-mono font-bold text-sm sm:text-base text-white mt-0.5">
+                            <span id="telemetry-watts">6.5</span><span class="text-xs text-slate-400 ml-0.5">W</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT: TEMPERATURE GAUGE & REAL-TIME GRAPH (5 cols on lg) -->
+            <div class="lg:col-span-5 flex flex-col gap-5">
+                <!-- Circular Temperature Gauge Card -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between gap-4">
+                    <div class="flex-1">
+                        <div class="text-xs font-mono uppercase tracking-wider text-slate-400">Nhiệt Độ Lõi SoC / CPU</div>
+                        <div class="flex items-baseline gap-2 mt-1">
+                            <span id="temp-display" class="text-4xl sm:text-5xl font-mono font-bold text-sky-400 tracking-tight transition-colors">42.5</span>
+                            <span class="text-xl font-mono text-slate-400">°C</span>
+                        </div>
+                        <div class="mt-3 flex flex-col gap-1.5 text-xs">
+                            <div class="flex justify-between text-slate-400">
+                                <span>Hiệu suất thực tế:</span>
+                                <span id="effective-perf" class="font-mono font-bold text-emerald-400">100%</span>
+                            </div>
+                            <div class="flex justify-between text-slate-400">
+                                <span>Chênh lệch nhiệt (ΔT):</span>
+                                <span id="delta-temp-readout" class="font-mono text-sky-400">+17.5°C</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SVG Radial Gauge -->
+                    <div class="relative w-32 h-32 shrink-0 flex items-center justify-center">
+                        <svg class="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                            <circle cx="50" cy="50" r="42" fill="none" stroke="#1e293b" stroke-width="10" />
+                            <circle id="temp-gauge-ring" cx="50" cy="50" r="42" fill="none" stroke="#38bdf8" stroke-width="10"
+                                    stroke-dasharray="263.89" stroke-dashoffset="180" stroke-linecap="round"
+                                    class="transition-all duration-200" />
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                            <span id="temp-percent" class="text-sm font-mono font-bold text-white">32%</span>
+                            <span class="text-[10px] text-slate-400 uppercase">Ngưỡng</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Real-Time Temperature History Graph -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex-1 flex flex-col justify-between min-h-[200px]">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-chart-line text-sky-400"></i> Biểu Đồ Nhiệt Thời Gian Thực
+                            </h3>
+                            <p class="text-[11px] text-slate-400">Biến thiên nhiệt độ lõi 60 giây gần nhất</p>
+                        </div>
+                        <div class="flex items-center gap-3 text-[10px] font-mono">
+                            <span class="flex items-center gap-1 text-amber-400"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Throttle</span>
+                            <span class="flex items-center gap-1 text-rose-400"><span class="w-2 h-2 rounded-full bg-rose-400"></span> Max</span>
+                        </div>
+                    </div>
+                    <div class="relative flex-1 w-full min-h-[130px]" id="chart-container">
+                        <canvas id="temp-chart" class="w-full h-full block rounded-lg"></canvas>
+                    </div>
+                </div>
+
+                <!-- Live Hardware Event Log -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-terminal text-sky-400"></i> Nhật Ký Sự Kiện Hệ Thống
+                        </span>
+                        <span class="text-[10px] font-mono text-slate-500">LIVE TELEMETRY</span>
+                    </div>
+                    <div id="event-log" class="font-mono text-[11px] text-slate-400 space-y-1 max-h-[76px] overflow-y-auto pr-1">
+                        <!-- Log lines injected via JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BOTTOM CONTROL PANEL: SLIDERS & QUICK SCENARIOS -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-800">
+                <div>
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-sky-400"></i> Bảng Điều Khiển & Thanh Kéo Mô Phỏng
+                    </h3>
+                    <p class="text-xs text-slate-400">Kéo các thanh trượt bên dưới để điều chỉnh tải CPU/GPU, xung nhịp chip, hiệu suất tản nhiệt và nhiệt độ phòng</p>
+                </div>
+
+                <!-- Quick Action Presets -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="applyPreset('video8k')" id="btn-preset-8k" class="px-3 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-video"></i> Quay 8K + 5G
+                    </button>
+                    <button onclick="applyPreset('stress')" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-fire"></i> Ray Tracing + Sạc 60W (100%)
+                    </button>
+                    <button onclick="applyPreset('fan_fail')" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-ban"></i> Bịt Tản Nhiệt (0%)
+                    </button>
+                    <button onclick="resetSystem()" class="px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-snowflake"></i> Làm Mát / Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4 Interactive Sliders Grid -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Slider 1: Workload / CPU Load -->
+                <div class="bg-slate-950/50 p-4 rounded-xl border border-slate-800/80 flex flex-col justify-between">
+                    <div class="flex justify-between items-center mb-2">
+                        <label for="slider-load" class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                            <i class="fa-solid fa-gauge-high text-indigo-400"></i> Tải CPU / GPU (%)
+                        </label>
+                        <span id="val-load" class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">30%</span>
+                    </div>
+                    <input type="range" id="slider-load" min="0" max="100" value="30" class="w-full my-2">
+                    <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-1">
+                        <span>0% (Nghỉ)</span>
+                        <span>50%</span>
+                        <span>100% (Max)</span>
+                    </div>
+                </div>
+
+                <!-- Slider 2: Target Clock Speed (GHz) -->
+                <div class="bg-slate-950/50 p-4 rounded-xl border border-slate-800/80 flex flex-col justify-between">
+                    <div class="flex justify-between items-center mb-2">
+                        <label for="slider-clock" class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                            <i class="fa-solid fa-microchip text-sky-400"></i> Xung Nhịp Mục Tiêu
+                        </label>
+                        <span id="val-clock" class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30">4.74 GHz</span>
+                    </div>
+                    <input type="range" id="slider-clock" min="1.20" max="4.74" step="0.02" value="4.74" class="w-full my-2">
+                    <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-1">
+                        <span id="min-clock-label">1.20 GHz</span>
+                        <span>Ép xung</span>
+                        <span id="max-clock-label">4.74 GHz</span>
+                    </div>
+                </div>
+
+                <!-- Slider 3: Cooling / Vapor Chamber Efficiency -->
+                <div class="bg-slate-950/50 p-4 rounded-xl border border-slate-800/80 flex flex-col justify-between">
+                    <div class="flex justify-between items-center mb-2">
+                        <label for="slider-cooling" class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                            <i class="fa-solid fa-wind text-teal-400"></i> Hiệu Suất Tản Nhiệt
+                        </label>
+                        <span id="val-cooling" class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-teal-500/20 text-teal-300 border border-teal-500/30">70%</span>
+                    </div>
+                    <input type="range" id="slider-cooling" min="0" max="100" value="70" class="w-full my-2">
+                    <div class="flex justify-between items-center text-[10px] text-slate-500 font-mono mt-1">
+                        <span>0% (Hỏng)</span>
+                        <label class="flex items-center gap-1 text-slate-300 cursor-pointer select-none">
+                            <input type="checkbox" id="auto-fan-check" class="rounded bg-slate-800 border-slate-600 text-sky-500 focus:ring-0">
+                            <span>Tự động</span>
+                        </label>
+                        <span>100%</span>
+                    </div>
+                </div>
+
+                <!-- Slider 4: Ambient Temperature -->
+                <div class="bg-slate-950/50 p-4 rounded-xl border border-slate-800/80 flex flex-col justify-between">
+                    <div class="flex justify-between items-center mb-2">
+                        <label for="slider-ambient" class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                            <i class="fa-solid fa-sun text-amber-400"></i> Nhiệt Môi Trường
+                        </label>
+                        <span id="val-ambient" class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">25°C</span>
+                    </div>
+                    <input type="range" id="slider-ambient" min="15" max="50" value="25" class="w-full my-2">
+                    <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-1">
+                        <span>15°C (Lạnh)</span>
+                        <span>25°C</span>
+                        <span>50°C (Nắng)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * HARDWARE PROFILES CONFIGURATION (6 DEVICES)
+         * Bao gồm Samsung Galaxy S26 Ultra 5G (Snapdragon 8 Elite Gen 5) + 5 thiết bị phần cứng khác
+         */
+        const MACHINES = [
+            {
+                id: 's26ultra',
+                shortName: 'Galaxy S26 Ultra 5G',
+                badge: 'NEW',
+                name: 'Samsung Galaxy S26 Ultra 5G',
+                category: 'FLAGSHIP AI SMARTPHONE • 7.9MM ARMOR ALUMINUM',
+                badgeExtra: 'Snapdragon 8 Elite Gen 5 (3nm)',
+                specs: 'SoC: Snapdragon 8 Elite Gen 5 (4.74GHz, Adreno 840) • Buồng hơi Vapor Chamber lớn • Sạc 60W',
+                icon: 'fa-mobile-screen-button',
+                minClock: 1.20,
+                maxClock: 4.74,
+                maxWatts: 22.5,
+                maxRpm: 100,
+                rpmUnit: '% VC',
+                safeTemp: 72,
+                throttleTemp: 86,
+                shutdownTemp: 105,
+                heatRate: 13.8,
+                passiveCool: 0.09,
+                activeCool: 0.16,
+                thermalMass: 0.85,
+                defaultLoad: 30,
+                defaultCooling: 75
+            },
+            {
+                id: 'laptop',
+                shortName: 'Laptop Gaming',
+                name: 'Laptop Gaming Cao Cấp',
+                category: 'THIẾT BỊ DI ĐỘNG HIỆU NĂNG CAO',
+                specs: 'CPU: Core i9-14900HX • Tản nhiệt Buồng hơi & Quạt kép 12V',
+                icon: 'fa-laptop',
+                minClock: 1.80,
+                maxClock: 5.80,
+                maxWatts: 165,
+                maxRpm: 6200,
+                rpmUnit: 'RPM',
+                safeTemp: 75,
+                throttleTemp: 88,
+                shutdownTemp: 102,
+                heatRate: 12.2,
+                passiveCool: 0.08,
+                activeCool: 0.19,
+                thermalMass: 1.0,
+                defaultLoad: 25,
+                defaultCooling: 45
+            },
+            {
+                id: 'pc',
+                shortName: 'PC Workstation',
+                name: 'PC Workstation Tản Nhiệt Nước AIO',
+                category: 'MÁY TRẠM ĐỒ HỌA & RENDER',
+                specs: 'CPU: Threadripper PRO • Radiator 360mm & Bơm thủy lực',
+                icon: 'fa-desktop',
+                minClock: 2.00,
+                maxClock: 5.30,
+                maxWatts: 350,
+                maxRpm: 3200,
+                rpmUnit: 'RPM',
+                safeTemp: 70,
+                throttleTemp: 85,
+                shutdownTemp: 98,
+                heatRate: 10.5,
+                passiveCool: 0.10,
+                activeCool: 0.22,
+                thermalMass: 1.8,
+                defaultLoad: 30,
+                defaultCooling: 50
+            },
+            {
+                id: 'phone',
+                shortName: 'Smartphone Tiêu Chuẩn',
+                name: 'Điện Thoại Tầm Trung (Tản Thụ Động)',
+                category: 'THIẾT BỊ CẦM TAY PHỔ THÔNG',
+                specs: 'SoC: 8-Core Midrange • Tản nhiệt Graphite mỏng (Không quạt)',
+                icon: 'fa-mobile-screen',
+                minClock: 1.00,
+                maxClock: 2.80,
+                maxWatts: 12,
+                maxRpm: 100,
+                rpmUnit: '% Tản',
+                safeTemp: 62,
+                throttleTemp: 76,
+                shutdownTemp: 92,
+                heatRate: 10.2,
+                passiveCool: 0.11,
+                activeCool: 0.12,
+                thermalMass: 0.65,
+                defaultLoad: 20,
+                defaultCooling: 60
+            },
+            {
+                id: 'server',
+                shortName: 'Server / ASIC',
+                name: 'Máy Chủ Server Rack 1U / ASIC Miner',
+                category: 'TRUNG TÂM DỮ LIỆU CÔNG NGHIỆP',
+                specs: 'Dual Xeon Scalable • 4x Quạt Delta siêu tốc 15,000 RPM',
+                icon: 'fa-server',
+                minClock: 1.50,
+                maxClock: 3.90,
+                maxWatts: 1200,
+                maxRpm: 15000,
+                rpmUnit: 'RPM',
+                safeTemp: 65,
+                throttleTemp: 80,
+                shutdownTemp: 95,
+                heatRate: 15.5,
+                passiveCool: 0.05,
+                activeCool: 0.30,
+                thermalMass: 1.2,
+                defaultLoad: 65,
+                defaultCooling: 75
+            },
+            {
+                id: 'turbine',
+                shortName: 'Động Cơ Tua-Bin',
+                name: 'Tua-Bin Khí Phát Điện Công Nghiệp',
+                category: 'CƠ KHÍ NĂNG LƯỢNG NẶNG',
+                specs: 'Buồng đốt áp suất cao • Hệ thống làm mát dầu & khí nén',
+                icon: 'fa-fan',
+                minClock: 1.00,
+                maxClock: 3.60,
+                maxWatts: 4500,
+                maxRpm: 3600,
+                rpmUnit: 'RPM',
+                safeTemp: 320,
+                throttleTemp: 420,
+                shutdownTemp: 500,
+                heatRate: 58.0,
+                passiveCool: 0.06,
+                activeCool: 0.21,
+                thermalMass: 2.5,
+                defaultLoad: 40,
+                defaultCooling: 60
+            }
+        ];
+
+        // --- SIMULATION STATE ---
+        let currentMachine = MACHINES[0];
+        let currentTemp = 36.5;
+        let surfaceTemp = 31.0;
+        let targetLoad = 30;
+        let effectiveLoad = 30;
+        let targetClock = 4.74;
+        let effectiveClock = 4.74;
+        let coolingPower = 75;
+        let ambientTemp = 25;
+        let isShutdown = false;
+        let autoFan = false;
+
+        // Samsung Galaxy S26 Ultra 5G Specific Interactive States
+        let s26ViewMode = 'xray'; // 'xray' (Mặt lưng nội thất) | 'front' (Mặt trước màn hình 6.9")
+        let s26PrivacyActive = false;
+        let s26SPenOut = false;
+
+        // Track last logged state to prevent log spam
+        let lastLogState = 'normal';
+
+        // History array for Real-Time Chart (60 points)
+        const MAX_HISTORY = 60;
+        let tempHistory = new Array(MAX_HISTORY).fill(36.5);
+        let historyTick = 0;
+
+        // Audio Context (Web Audio API)
+        let audioCtx = null;
+        let audioEnabled = false;
+        let lastBeepTime = 0;
+
+        // DOM Elements
+        const sliderLoad = document.getElementById('slider-load');
+        const sliderClock = document.getElementById('slider-clock');
+        const sliderCooling = document.getElementById('slider-cooling');
+        const sliderAmbient = document.getElementById('slider-ambient');
+        const autoFanCheck = document.getElementById('auto-fan-check');
+        const chartCanvas = document.getElementById('temp-chart');
+        const ctx = chartCanvas.getContext('2d');
+
+        // --- INITIALIZATION ---
+        function init() {
+            renderDeviceButtons();
+            selectMachine('s26ultra'); // Mặc định mở Samsung Galaxy S26 Ultra 5G
+            setupEventListeners();
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            // Start main physics loop (10 ticks per second)
+            setInterval(simulationStep, 100);
+        }
+
+        function addLog(msg, type = 'info') {
+            const logEl = document.getElementById('event-log');
+            if (!logEl) return;
+            const now = new Date();
+            const timeStr = now.toTimeString().split(' ')[0];
+            let colorClass = 'text-slate-400';
+            if (type === 'warn') colorClass = 'text-amber-400';
+            if (type === 'danger') colorClass = 'text-rose-400 font-semibold';
+            if (type === 'ok') colorClass = 'text-emerald-400';
+
+            const line = document.createElement('div');
+            line.className = colorClass;
+            line.innerHTML = `<span class="text-slate-500">[${timeStr}]</span> ${msg}`;
+            logEl.prepend(line);
+
+            while (logEl.children.length > 15) {
+                logEl.removeChild(logEl.lastChild);
+            }
+        }
+
+        function renderDeviceButtons() {
+            const container = document.getElementById('device-selector');
+            container.innerHTML = MACHINES.map(m => `
+                <button onclick="selectMachine('${m.id}')" id="btn-machine-${m.id}"
+                    class="machine-btn px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shrink-0 border border-slate-800 bg-slate-950/60 text-slate-400 hover:text-white hover:border-slate-700">
+                    <i class="fa-solid ${m.icon}"></i>
+                    <span>${m.shortName}</span>
+                    ${m.badge ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/30 text-purple-200 border border-purple-400/40 font-mono">${m.badge}</span>` : ''}
+                </button>
+            `).join('');
+        }
+
+        function selectMachine(id) {
+            const found = MACHINES.find(m => m.id === id);
+            if (!found) return;
+            currentMachine = found;
+            isShutdown = false;
+            lastLogState = 'normal';
+
+            // Update active button styling
+            document.querySelectorAll('.machine-btn').forEach(btn => {
+                btn.classList.remove('bg-sky-500/20', 'text-sky-300', 'border-sky-500/50', 'shadow-lg', 'shadow-sky-500/10');
+                btn.classList.add('bg-slate-950/60', 'text-slate-400', 'border-slate-800');
+            });
+            const activeBtn = document.getElementById(`btn-machine-${id}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('bg-slate-950/60', 'text-slate-400', 'border-slate-800');
+                activeBtn.classList.add('bg-sky-500/20', 'text-sky-300', 'border-sky-500/50', 'shadow-lg', 'shadow-sky-500/10');
+            }
+
+            // Toggle S26 Ultra Specific Controls & Spec Strip
+            const isS26 = (id === 's26ultra');
+            document.getElementById('s26-controls').classList.toggle('hidden', !isS26);
+            document.getElementById('s26-spec-strip').classList.toggle('hidden', !isS26);
+            const badgeExtra = document.getElementById('device-badge-extra');
+            if (currentMachine.badgeExtra) {
+                badgeExtra.textContent = currentMachine.badgeExtra;
+                badgeExtra.classList.remove('hidden');
+            } else {
+                badgeExtra.classList.add('hidden');
+            }
+
+            // Configure Clock Slider Range for this machine
+            sliderClock.min = currentMachine.minClock.toFixed(2);
+            sliderClock.max = currentMachine.maxClock.toFixed(2);
+            targetClock = currentMachine.maxClock;
+            effectiveClock = targetClock;
+            sliderClock.value = targetClock;
+            document.getElementById('val-clock').textContent = `${targetClock.toFixed(2)} GHz`;
+            document.getElementById('min-clock-label').textContent = `${currentMachine.minClock.toFixed(2)} GHz`;
+            document.getElementById('max-clock-label').textContent = `${currentMachine.maxClock.toFixed(2)} GHz`;
+
+            // Reset parameters to machine defaults
+            targetLoad = currentMachine.defaultLoad;
+            coolingPower = currentMachine.defaultCooling;
+            sliderLoad.value = targetLoad;
+            sliderCooling.value = coolingPower;
+            document.getElementById('val-load').textContent = `${targetLoad}%`;
+            document.getElementById('val-cooling').textContent = `${coolingPower}%`;
+
+            // Set realistic starting temp slightly above ambient
+            currentTemp = ambientTemp + (currentMachine.id === 'turbine' ? 65 : 11.5);
+            surfaceTemp = ambientTemp + (currentTemp - ambientTemp) * 0.45;
+            tempHistory = new Array(MAX_HISTORY).fill(currentTemp);
+
+            // Update UI Metadata
+            document.getElementById('device-category').textContent = currentMachine.category;
+            document.getElementById('device-name').textContent = currentMachine.name;
+            document.getElementById('device-specs').textContent = currentMachine.specs;
+            document.getElementById('spec-throttle').textContent = `${currentMachine.throttleTemp}°C`;
+            document.getElementById('spec-shutdown').textContent = `${currentMachine.shutdownTemp}°C`;
+            document.getElementById('telemetry-rpm-unit').textContent = currentMachine.rpmUnit;
+            document.getElementById('shutdown-overlay').classList.add('hidden');
+
+            addLog(`Đã chuyển sang mô phỏng: ${currentMachine.name}`, 'ok');
+            renderHardwareGraphic();
+            updateUI();
+        }
+
+        // --- GALAXY S26 ULTRA 5G INTERACTIVE TOGGLES ---
+        function toggleS26View() {
+            s26ViewMode = (s26ViewMode === 'xray') ? 'front' : 'xray';
+            document.getElementById('text-s26-view').textContent = (s26ViewMode === 'xray') ? 'Mặt Lưng X-Ray' : 'Mặt Trước 6.9"';
+            addLog(`S26 Ultra: Chuyển góc nhìn sang ${s26ViewMode === 'xray' ? 'Mặt lưng & Buồng hơi X-Ray' : 'Màn hình 6.9" Dynamic AMOLED'}`, 'info');
+            renderHardwareGraphic();
+            updateUI();
+        }
+
+        function togglePrivacyDisplay() {
+            s26PrivacyActive = !s26PrivacyActive;
+            const btn = document.getElementById('btn-s26-privacy');
+            if (s26PrivacyActive) {
+                btn.classList.add('bg-purple-500/25', 'text-purple-200', 'border-purple-400/50');
+                addLog('Bật chế độ Privacy Display: Chống nhìn trộm chủ động trên màn hình 6.9"', 'info');
+            } else {
+                btn.classList.remove('bg-purple-500/25', 'text-purple-200', 'border-purple-400/50');
+                addLog('Tắt chế độ Privacy Display', 'info');
+            }
+            if (s26ViewMode === 'front') {
+                renderHardwareGraphic();
+                updateUI();
+            }
+        }
+
+        function toggleSPen() {
+            s26SPenOut = !s26SPenOut;
+            document.getElementById('text-s26-spen').textContent = s26SPenOut ? 'Cất S Pen' : 'Rút S Pen';
+            addLog(s26SPenOut ? 'Đã rút bút S Pen khỏi khe khung Armor Aluminum' : 'Đã cất bút S Pen vào thân máy', 'info');
+            renderHardwareGraphic();
+            updateUI();
+        }
+
+        function setupEventListeners() {
+            sliderLoad.addEventListener('input', (e) => {
+                targetLoad = parseInt(e.target.value, 10);
+                document.getElementById('val-load').textContent = `${targetLoad}%`;
+            });
+
+            sliderClock.addEventListener('input', (e) => {
+                targetClock = parseFloat(e.target.value);
+                document.getElementById('val-clock').textContent = `${targetClock.toFixed(2)} GHz`;
+            });
+
+            sliderCooling.addEventListener('input', (e) => {
+                if (autoFan) {
+                    autoFan = false;
+                    autoFanCheck.checked = false;
+                }
+                coolingPower = parseInt(e.target.value, 10);
+                document.getElementById('val-cooling').textContent = `${coolingPower}%`;
+            });
+
+            sliderAmbient.addEventListener('input', (e) => {
+                ambientTemp = parseInt(e.target.value, 10);
+                document.getElementById('val-ambient').textContent = `${ambientTemp}°C`;
+            });
+
+            autoFanCheck.addEventListener('change', (e) => {
+                autoFan = e.target.checked;
+            });
+        }
+
+        // --- QUICK PRESETS & RESET ---
+        function applyPreset(type) {
+            if (isShutdown) resetSystem();
+            if (type === 'video8k') {
+                targetLoad = 78;
+                targetClock = currentMachine.maxClock * 0.92;
+                sliderLoad.value = targetLoad;
+                sliderClock.value = targetClock.toFixed(2);
+                document.getElementById('val-load').textContent = `${targetLoad}%`;
+                document.getElementById('val-clock').textContent = `${targetClock.toFixed(2)} GHz`;
+                addLog('Kích hoạt tác vụ: Quay Video 8K@30fps + Truyền dữ liệu 5G mmWave', 'warn');
+            } else if (type === 'stress') {
+                targetLoad = 100;
+                targetClock = currentMachine.maxClock;
+                sliderLoad.value = 100;
+                sliderClock.value = targetClock.toFixed(2);
+                document.getElementById('val-load').textContent = '100%';
+                document.getElementById('val-clock').textContent = `${targetClock.toFixed(2)} GHz`;
+                addLog('Kích hoạt Stress Test: Game Ray Tracing nặng + Sạc nhanh 60W (Tải 100%)', 'warn');
+            } else if (type === 'fan_fail') {
+                autoFan = false;
+                autoFanCheck.checked = false;
+                coolingPower = 0;
+                sliderCooling.value = 0;
+                document.getElementById('val-cooling').textContent = '0%';
+                addLog('CẢNH BÁO: Bịt kín / Vô hiệu hóa hệ thống tản nhiệt (0%)!', 'danger');
+            }
+        }
+
+        function resetSystem() {
+            isShutdown = false;
+            lastLogState = 'normal';
+            document.getElementById('shutdown-overlay').classList.add('hidden');
+            targetLoad = 15;
+            targetClock = currentMachine.maxClock * 0.65;
+            coolingPower = 90;
+            sliderLoad.value = targetLoad;
+            sliderClock.value = targetClock.toFixed(2);
+            sliderCooling.value = coolingPower;
+            document.getElementById('val-load').textContent = `${targetLoad}%`;
+            document.getElementById('val-clock').textContent = `${targetClock.toFixed(2)} GHz`;
+            document.getElementById('val-cooling').textContent = `${coolingPower}%`;
+            currentTemp = ambientTemp + (currentMachine.id === 'turbine' ? 45 : 10);
+            surfaceTemp = ambientTemp + 4;
+            tempHistory = new Array(MAX_HISTORY).fill(currentTemp);
+            addLog('Đã làm mát và khởi động lại hệ thống an toàn.', 'ok');
+            updateUI();
+        }
+
+        // --- PHYSICS & THERMODYNAMICS ENGINE ---
+        function simulationStep() {
+            const dt = 0.1; // 100ms step
+
+            if (isShutdown) {
+                const coolDown = (currentTemp - ambientTemp) * 0.14 * dt;
+                currentTemp = Math.max(ambientTemp, currentTemp - coolDown);
+                surfaceTemp = ambientTemp + (currentTemp - ambientTemp) * 0.45;
+                effectiveLoad = 0;
+                effectiveClock = 0;
+                coolingPower = 0;
+                sliderCooling.value = 0;
+                document.getElementById('val-cooling').textContent = '0%';
+                recordHistory();
+                updateUI();
+                return;
+            }
+
+            // Auto cooling curve
+            if (autoFan) {
+                const ratio = Math.max(0, Math.min(1, (currentTemp - ambientTemp) / (currentMachine.throttleTemp - ambientTemp)));
+                coolingPower = Math.round(25 + ratio * 75);
+                sliderCooling.value = coolingPower;
+                document.getElementById('val-cooling').textContent = `${coolingPower}%`;
+            }
+
+            // Thermal Throttling Calculation (reduces clock speed & effective load when overheating)
+            let throttleFactor = 1.0;
+            if (currentTemp >= currentMachine.throttleTemp) {
+                const overRatio = (currentTemp - currentMachine.throttleTemp) / (currentMachine.shutdownTemp - currentMachine.throttleTemp);
+                throttleFactor = Math.max(0.35, 1.0 - overRatio * 0.65);
+            }
+
+            effectiveLoad = targetLoad * throttleFactor;
+            effectiveClock = Math.max(currentMachine.minClock * 0.7, targetClock * throttleFactor);
+
+            // Heat Generation depends on both Load (%) and Clock Speed ratio (GHz)
+            const clockRatio = effectiveClock / currentMachine.maxClock;
+            const loadFactor = Math.pow(effectiveLoad / 100, 1.18) * (0.45 + 0.65 * Math.pow(clockRatio, 1.35));
+            const heatGenerated = loadFactor * currentMachine.heatRate;
+
+            // Heat Dissipation (Newton's Law of Cooling)
+            const deltaT = Math.max(0, currentTemp - ambientTemp);
+            const coolingCoefficient = currentMachine.passiveCool + (coolingPower / 100) * currentMachine.activeCool;
+            const heatDissipated = deltaT * coolingCoefficient;
+
+            // Net core temperature change
+            const dTemp = ((heatGenerated - heatDissipated) / currentMachine.thermalMass) * dt * 2.3;
+            currentTemp = Math.max(ambientTemp, currentTemp + dTemp);
+
+            // Surface / Chassis Temperature calculation (lags slightly behind core temp, rises higher when cooling transfers heat to frame)
+            const targetSurface = ambientTemp + (currentTemp - ambientTemp) * (0.36 + (coolingPower / 100) * 0.14);
+            surfaceTemp += (targetSurface - surfaceTemp) * 0.15;
+
+            // State transition logging
+            if (currentTemp >= currentMachine.throttleTemp && lastLogState !== 'throttle') {
+                lastLogState = 'throttle';
+                if (currentMachine.id === 's26ultra') {
+                    addLog(`QUÁ NHIỆT (${currentTemp.toFixed(1)}°C): Galaxy AI hạ xung Snapdragon 8 Elite Gen 5, giảm độ sáng & khóa 120Hz!`, 'danger');
+                } else {
+                    addLog(`CẢNH BÁO QUÁ NHIỆT (${currentTemp.toFixed(1)}°C): Kích hoạt Thermal Throttling giảm xung!`, 'danger');
+                }
+            } else if (currentTemp < currentMachine.safeTemp && lastLogState !== 'normal') {
+                lastLogState = 'normal';
+                addLog(`Nhiệt độ đã hạ về ngưỡng an toàn (${currentTemp.toFixed(1)}°C). Khôi phục xung nhịp.`, 'ok');
+            }
+
+            // Check Thermal Shutdown Threshold
+            if (currentTemp >= currentMachine.shutdownTemp) {
+                triggerShutdown();
+            }
+
+            // Visual & Audio Overheat Effects
+            if (currentTemp >= currentMachine.throttleTemp && !isShutdown) {
+                spawnSmokeParticle();
+                playWarningBeep();
+            }
+
+            recordHistory();
+            updateUI();
+        }
+
+        function triggerShutdown() {
+            isShutdown = true;
+            currentTemp = currentMachine.shutdownTemp;
+            document.getElementById('shutdown-temp-val').textContent = `${currentMachine.shutdownTemp}°C`;
+            document.getElementById('shutdown-overlay').classList.remove('hidden');
+            addLog(`NGẮT NGUỒN KHẨN CẤP tại ${currentMachine.shutdownTemp}°C để bảo vệ phần cứng!`, 'danger');
+            playShutdownSound();
+        }
+
+        function recordHistory() {
+            historyTick++;
+            if (historyTick % 3 === 0) {
+                tempHistory.push(currentTemp);
+                if (tempHistory.length > MAX_HISTORY) {
+                    tempHistory.shift();
+                }
+                drawChart();
+            }
+        }
+
+        // --- VISUAL SVG GRAPHICS GENERATOR PER MACHINE ---
+        function renderHardwareGraphic() {
+            const stage = document.getElementById('hardware-graphic');
+            const m = currentMachine.id;
+
+            if (m === 's26ultra') {
+                // SAMSUNG GALAXY S26 ULTRA 5G DETAILED INTERACTIVE SVG
+                const spenOffset = s26SPenOut ? 42 : 0;
+
+                if (s26ViewMode === 'xray') {
+                    // BACK / X-RAY VIEW: Armor Aluminum Frame, 4-Camera Array, Snapdragon 8 Elite Gen 5 SoC, Vapor Chamber, 5000mAh Battery, S Pen
+                    stage.innerHTML = `
+                    <svg viewBox="0 0 440 230" class="w-full h-auto drop-shadow-2xl select-none">
+                        <defs>
+                            <!-- Dynamic Radial Heatmap Gradient centered on Snapdragon 8 Elite Gen 5 -->
+                            <radialGradient id="s26-soc-heat" cx="38%" cy="46%" r="55%">
+                                <stop offset="0%" stop-color="#ef4444" stop-opacity="0" id="heat-stop-core"/>
+                                <stop offset="45%" stop-color="#f97316" stop-opacity="0" id="heat-stop-mid"/>
+                                <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+                            </radialGradient>
+                            <!-- Copper Vapor Chamber Gradient -->
+                            <linearGradient id="vapor-copper" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#ea580c"/>
+                                <stop offset="50%" stop-color="#f59e0b"/>
+                                <stop offset="100%" stop-color="#b45309"/>
+                            </linearGradient>
+                        </defs>
+
+                        <!-- Heat Haze Shimmer Waves above Chassis (Visible on overheat) -->
+                        <g id="s26-heat-waves" opacity="0">
+                            <path d="M90 22 Q140 12 190 22 T290 22 T360 22" fill="none" stroke="#fb923c" stroke-width="2" class="heat-shimmer-line"/>
+                            <path d="M110 14 Q160 4 210 14 T310 14" fill="none" stroke="#ef4444" stroke-width="1.5" class="heat-shimmer-line" style="animation-delay: 0.4s;"/>
+                        </g>
+
+                        <!-- S Pen Stylus (Bottom Slot, Slides out horizontally when toggled) -->
+                        <g transform="translate(${spenOffset}, 0)" class="transition-transform duration-300">
+                            <rect x="275" y="182" width="115" height="9" rx="4.5" fill="#cbd5e1" stroke="#64748b" stroke-width="1.2"/>
+                            <polygon points="275,183 266,186.5 275,190" fill="#38bdf8"/>
+                            <rect x="382" y="181.5" width="10" height="10" rx="2" fill="#475569"/>
+                            <text x="332" y="189" text-anchor="middle" fill="#0f172a" font-size="6.5" font-family="monospace" font-weight="bold">S PEN</text>
+                        </g>
+
+                        <!-- Galaxy S26 Ultra Flat Armor Aluminum Chassis (Horizontal Cutaway) -->
+                        <rect x="45" y="32" width="340" height="166" rx="18" fill="#18202c" stroke="#94a3b8" stroke-width="4" id="s26-chassis-frame"/>
+                        <!-- Inner Glass Backplate -->
+                        <rect x="51" y="38" width="328" height="154" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+
+                        <!-- Thermal Heatmap Glow Overlay on Body -->
+                        <rect x="51" y="38" width="328" height="154" rx="14" fill="url(#s26-soc-heat)" id="s26-heatmap-overlay"/>
+
+                        <!-- Large Vapor Chamber Copper Cooling Plate -->
+                        <path d="M125 65 L295 65 Q308 65 308 78 L308 135 Q308 148 295 148 L195 148 L175 125 L125 125 Z"
+                              fill="url(#vapor-copper)" fill-opacity="0.28" stroke="#f59e0b" stroke-width="1.8" id="svg-heatpipe"/>
+                        <text x="242" y="80" text-anchor="middle" fill="#fbbf24" font-size="7.5" font-family="monospace" opacity="0.85">VAPOR CHAMBER (TẢN NHIỆT BUỒNG HƠI)</text>
+
+                        <!-- 5000mAh Li-Ion Battery Pack -->
+                        <rect x="195" y="92" width="155" height="82" rx="8" fill="#1e293b" fill-opacity="0.85" stroke="#475569" stroke-width="1.5"/>
+                        <text x="272" y="128" text-anchor="middle" fill="#e2e8f0" font-size="10" font-family="monospace" font-weight="bold">5000 mAh</text>
+                        <text x="272" y="142" text-anchor="middle" fill="#38bdf8" font-size="7.5" font-family="monospace">60W Super Fast Charging 3.0</text>
+                        <!-- Charging Coil -->
+                        <circle cx="272" cy="133" r="30" fill="none" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 3" opacity="0.45"/>
+
+                        <!-- SNAPDRAGON 8 ELITE GEN 5 (3nm) MAIN SoC -->
+                        <g id="s26-soc-group">
+                            <!-- Thermal Glow Ring around Chip -->
+                            <circle cx="152" cy="95" r="34" fill="#ef4444" opacity="0" id="s26-chip-aura"/>
+                            <rect x="130" y="73" width="44" height="44" rx="6" fill="#090d16" stroke="#38bdf8" stroke-width="2.5" id="svg-cpu-core"/>
+                            <!-- Gold Micro-pins -->
+                            <rect x="135" y="78" width="34" height="34" rx="3" fill="none" stroke="#f59e0b" stroke-width="0.8" stroke-dasharray="2 2"/>
+                            <text x="152" y="92" text-anchor="middle" fill="#ffffff" font-size="7.5" font-family="monospace" font-weight="bold">8 ELITE</text>
+                            <text x="152" y="102" text-anchor="middle" fill="#38bdf8" font-size="7" font-family="monospace" font-weight="bold">GEN 5</text>
+                        </g>
+
+                        <!-- Signature Galaxy S26 Ultra Quad Camera Island (Top-Left) -->
+                        <g transform="translate(65, 48)">
+                            <!-- Subtle Raised Camera Housing -->
+                            <rect x="0" y="0" width="54" height="106" rx="14" fill="#1e293b" fill-opacity="0.7" stroke="#475569" stroke-width="1.2"/>
+                            <!-- 200MP Main f/1.4 -->
+                            <circle cx="18" cy="20" r="12" fill="#090d16" stroke="#94a3b8" stroke-width="2"/>
+                            <circle cx="18" cy="20" r="6" fill="#1d4ed8" fill-opacity="0.5"/>
+                            <!-- 50MP Ultra-Wide -->
+                            <circle cx="18" cy="52" r="12" fill="#090d16" stroke="#94a3b8" stroke-width="2"/>
+                            <circle cx="18" cy="52" r="5.5" fill="#0284c7" fill-opacity="0.5"/>
+                            <!-- 50MP Periscope 5x -->
+                            <circle cx="18" cy="84" r="12" fill="#090d16" stroke="#94a3b8" stroke-width="2"/>
+                            <rect x="13" y="79" width="10" height="10" rx="2" fill="#1e3a8a"/>
+                            <!-- 10MP 3x Telephoto + Laser AF + Flash -->
+                            <circle cx="41" cy="36" r="8" fill="#090d16" stroke="#94a3b8" stroke-width="1.5"/>
+                            <circle cx="41" cy="62" r="4" fill="#fef08a"/>
+                            <circle cx="41" cy="76" r="4" fill="#dc2626" fill-opacity="0.7"/>
+                        </g>
+
+                        <!-- SAMSUNG Logo -->
+                        <text x="88" y="176" fill="#94a3b8" font-size="9" font-family="sans-serif" font-weight="bold" letter-spacing="2">SAMSUNG</text>
+
+                        <!-- LIVE HOTSPOT CALLOUTS ON BODY (Appears when getting hot) -->
+                        <g id="s26-hotspot-markers" opacity="0">
+                            <!-- SoC Core Hotspot Marker -->
+                            <line x1="152" y1="73" x2="152" y2="46" stroke="#ef4444" stroke-width="1.5"/>
+                            <rect x="108" y="26" width="88" height="20" rx="5" fill="#7f1d1d" stroke="#ef4444" stroke-width="1.2"/>
+                            <text x="152" y="39" text-anchor="middle" fill="#fecaca" font-size="8.5" font-family="monospace" font-weight="bold" id="marker-soc-temp">SoC: 92°C 🔥</text>
+
+                            <!-- Armor Aluminum Frame Hotspot Marker -->
+                            <line x1="255" y1="32" x2="275" y2="18" stroke="#f97316" stroke-width="1.5"/>
+                            <rect x="242" y="4" width="110" height="18" rx="5" fill="#7c2d12" stroke="#f97316" stroke-width="1.2"/>
+                            <text x="297" y="16" text-anchor="middle" fill="#fed7aa" font-size="8" font-family="monospace" font-weight="bold" id="marker-frame-temp">Khung viền: 48°C</text>
+                        </g>
+                    </svg>`;
+                } else {
+                    // FRONT VIEW: 6.9" Dynamic LTPO AMOLED 2X Display, Privacy Display Mode, One UI Overheat Warning Banner
+                    stage.innerHTML = `
+                    <svg viewBox="0 0 440 230" class="w-full h-auto drop-shadow-2xl select-none">
+                        <!-- S Pen Stylus -->
+                        <g transform="translate(${spenOffset}, 0)" class="transition-transform duration-300">
+                            <rect x="275" y="182" width="115" height="9" rx="4.5" fill="#cbd5e1" stroke="#64748b" stroke-width="1.2"/>
+                            <polygon points="275,183 266,186.5 275,190" fill="#38bdf8"/>
+                        </g>
+
+                        <!-- Ultra-Thin Bezels & Armor Aluminum Frame -->
+                        <rect x="45" y="32" width="340" height="166" rx="18" fill="#1e293b" stroke="#94a3b8" stroke-width="4" id="s26-chassis-frame"/>
+                        <!-- 6.9" Dynamic AMOLED Display -->
+                        <rect x="50" y="37" width="330" height="156" rx="14" fill="${s26PrivacyActive ? '#050811' : '#0c192c'}" stroke="#000" stroke-width="2" id="s26-front-screen"/>
+
+                        <!-- Wallpaper / Screen Content -->
+                        <g opacity="${s26PrivacyActive ? '0.18' : '0.9'}" id="s26-screen-ui">
+                            <circle cx="290" cy="115" r="65" fill="#38bdf8" fill-opacity="0.15"/>
+                            <circle cx="140" cy="95" r="50" fill="#818cf8" fill-opacity="0.18"/>
+                            <!-- One UI Status Bar -->
+                            <text x="68" y="54" fill="#e2e8f0" font-size="8.5" font-family="monospace" font-weight="bold">16:02 • 5G UW</text>
+                            <text x="362" y="54" text-anchor="end" fill="#38bdf8" font-size="8.5" font-family="monospace" id="s26-refresh-rate">120Hz • 60W</text>
+
+                            <!-- Punch-hole Selfie Camera -->
+                            <circle cx="62" cy="115" r="4" fill="#020617" stroke="#334155" stroke-width="1"/>
+
+                            <!-- Live CPU & Battery Widget on Home Screen -->
+                            <rect x="82" y="68" width="130" height="44" rx="8" fill="#1e293b" fill-opacity="0.85" stroke="#334155" stroke-width="1"/>
+                            <text x="92" y="84" fill="#94a3b8" font-size="7.5" font-family="monospace">GALAXY AI THERMAL</text>
+                            <text x="92" y="101" fill="#38bdf8" font-size="11" font-family="monospace" font-weight="bold" id="s26-widget-clock">4.74 GHz • 36°C</text>
+                        </g>
+
+                        <!-- Privacy Display Active Overlay -->
+                        ${s26PrivacyActive ? `
+                        <g>
+                            <rect x="50" y="37" width="330" height="156" rx="14" fill="url(#privacy-grid)" opacity="0.6"/>
+                            <rect x="135" y="96" width="160" height="36" rx="10" fill="#1e1b4b" stroke="#818cf8" stroke-width="1.5"/>
+                            <text x="215" y="112" text-anchor="middle" fill="#c7d2fe" font-size="8.5" font-family="sans-serif" font-weight="bold">PRIVACY DISPLAY ĐANG BẬT</text>
+                            <text x="215" y="124" text-anchor="middle" fill="#818cf8" font-size="7" font-family="monospace">Hạn chế góc nhìn nghiêng</text>
+                        </g>` : ''}
+
+                        <!-- One UI Overheat Warning Banner on Screen (Appears when Temp >= Throttle) -->
+                        <g id="s26-oneui-overheat-alert" opacity="0">
+                            <rect x="75" y="122" width="280" height="58" rx="12" fill="#450a0a" fill-opacity="0.95" stroke="#ef4444" stroke-width="2"/>
+                            <text x="215" y="140" text-anchor="middle" fill="#fca5a5" font-size="9" font-family="sans-serif" font-weight="bold">⚠ CẢNH BÁO QUÁ NHIỆT HỆ THỐNG (ONE UI)</text>
+                            <text x="215" y="154" text-anchor="middle" fill="#fecaca" font-size="7.5" font-family="sans-serif">Đang hạ xung Snapdragon 8 Elite Gen 5 & giảm độ sáng</text>
+                            <text x="215" y="168" text-anchor="middle" fill="#fbbf24" font-size="7.5" font-family="monospace">Khóa 60Hz • Tạm ngắt sạc nhanh 60W</text>
+                        </g>
+                    </svg>`;
+                }
+            } else if (m === 'laptop') {
+                stage.innerHTML = `
+                <svg viewBox="0 0 360 200" class="w-full h-auto drop-shadow-2xl">
+                    <rect x="30" y="20" width="300" height="160" rx="14" fill="#1e293b" stroke="#334155" stroke-width="3" id="generic-chassis"/>
+                    <path d="M110 100 L180 75 L250 100" fill="none" stroke="#ea580c" stroke-width="8" stroke-linecap="round" id="svg-heatpipe"/>
+                    <path d="M110 100 L180 125 L250 100" fill="none" stroke="#d97706" stroke-width="6" stroke-linecap="round"/>
+                    <rect x="155" y="75" width="50" height="50" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" id="svg-cpu-core"/>
+                    <text x="180" y="104" text-anchor="middle" fill="#e2e8f0" font-size="11" font-family="monospace" font-weight="bold">CPU</text>
+                    <g transform="translate(95, 100)">
+                        <circle r="34" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+                        <g class="fan-blade">
+                            <path d="M0,-28 C10,-20 10,-5 0,0 C-10,-5 -10,-20 0,-28 Z" fill="#64748b"/>
+                            <path d="M0,28 C10,20 10,5 0,0 C-10,5 -10,20 0,28 Z" fill="#64748b"/>
+                            <path d="M-28,0 C-20,-10 -5,-10 0,0 C-5,10 -20,10 -28,0 Z" fill="#64748b"/>
+                            <path d="M28,0 C20,-10 5,-10 0,0 C5,10 20,10 28,0 Z" fill="#64748b"/>
+                        </g>
+                        <circle r="8" fill="#334155"/>
+                    </g>
+                    <g transform="translate(265, 100)">
+                        <circle r="34" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+                        <g class="fan-blade">
+                            <path d="M0,-28 C10,-20 10,-5 0,0 C-10,-5 -10,-20 0,-28 Z" fill="#64748b"/>
+                            <path d="M0,28 C10,20 10,5 0,0 C-10,5 -10,20 0,28 Z" fill="#64748b"/>
+                            <path d="M-28,0 C-20,-10 -5,-10 0,0 C-5,10 -20,10 -28,0 Z" fill="#64748b"/>
+                            <path d="M28,0 C20,-10 5,-10 0,0 C5,10 20,10 28,0 Z" fill="#64748b"/>
+                        </g>
+                        <circle r="8" fill="#334155"/>
+                    </g>
+                </svg>`;
+            } else if (m === 'pc') {
+                stage.innerHTML = `
+                <svg viewBox="0 0 360 200" class="w-full h-auto drop-shadow-2xl">
+                    <rect x="60" y="12" width="240" height="176" rx="12" fill="#0f172a" stroke="#334155" stroke-width="3" id="generic-chassis"/>
+                    <rect x="85" y="24" width="190" height="22" rx="4" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+                    <path d="M135 46 C135 85, 155 85, 165 95" fill="none" stroke="#38bdf8" stroke-width="5" id="svg-heatpipe"/>
+                    <path d="M150 46 C150 75, 168 78, 175 95" fill="none" stroke="#f97316" stroke-width="5"/>
+                    <circle cx="170" cy="112" r="24" fill="#1e293b" stroke="#38bdf8" stroke-width="3" id="svg-cpu-core"/>
+                    <text x="170" y="116" text-anchor="middle" fill="#fff" font-size="10" font-family="monospace" font-weight="bold">AIO</text>
+                    ${[55, 100, 145].map((cy) => `
+                    <g transform="translate(255, ${cy})">
+                        <circle r="18" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+                        <g class="fan-blade">
+                            <rect x="-2" y="-15" width="4" height="30" rx="2" fill="#38bdf8"/>
+                            <rect x="-15" y="-2" width="30" height="4" rx="2" fill="#38bdf8"/>
+                        </g>
+                        <circle r="4" fill="#0f172a"/>
+                    </g>`).join('')}
+                </svg>`;
+            } else if (m === 'phone') {
+                stage.innerHTML = `
+                <svg viewBox="0 0 360 200" class="w-full h-auto drop-shadow-2xl">
+                    <rect x="55" y="35" width="250" height="130" rx="22" fill="#1e293b" stroke="#475569" stroke-width="3" id="generic-chassis"/>
+                    <rect x="85" y="55" width="190" height="90" rx="10" fill="#7c2d12" fill-opacity="0.35" stroke="#ea580c" stroke-width="2" id="svg-heatpipe"/>
+                    <rect x="150" y="75" width="60" height="50" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" id="svg-cpu-core"/>
+                    <text x="180" y="104" text-anchor="middle" fill="#f8fafc" font-size="11" font-family="monospace" font-weight="bold">SoC</text>
+                </svg>`;
+            } else if (m === 'server') {
+                stage.innerHTML = `
+                <svg viewBox="0 0 360 200" class="w-full h-auto drop-shadow-2xl">
+                    <rect x="25" y="30" width="310" height="140" rx="10" fill="#0f172a" stroke="#475569" stroke-width="3" id="generic-chassis"/>
+                    ${[68, 128, 188, 248].map((cx) => `
+                    <g transform="translate(${cx}, 68)">
+                        <rect x="-24" y="-24" width="48" height="48" rx="6" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+                        <g class="fan-blade">
+                            <path d="M0,-20 L6,-4 L20,0 L4,6 L0,20 L-6,4 L-20,0 L-4,-6 Z" fill="#94a3b8"/>
+                        </g>
+                        <circle r="5" fill="#0f172a"/>
+                    </g>`).join('')}
+                    <rect x="55" y="108" width="105" height="45" rx="4" fill="#1e293b" stroke="#38bdf8" stroke-width="2" id="svg-cpu-core"/>
+                    <text x="107" y="134" text-anchor="middle" fill="#e2e8f0" font-size="10" font-family="monospace">NODE A</text>
+                    <rect x="180" y="108" width="105" height="45" rx="4" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+                    <text x="232" y="134" text-anchor="middle" fill="#e2e8f0" font-size="10" font-family="monospace">NODE B</text>
+                </svg>`;
+            } else if (m === 'turbine') {
+                stage.innerHTML = `
+                <svg viewBox="0 0 360 200" class="w-full h-auto drop-shadow-2xl">
+                    <path d="M60 50 L290 30 L290 170 L60 150 Z" fill="#1e293b" stroke="#475569" stroke-width="3" id="generic-chassis"/>
+                    <rect x="150" y="62" width="110" height="76" rx="8" fill="#0f172a" stroke="#f97316" stroke-width="3" id="svg-cpu-core"/>
+                    <text x="205" y="104" text-anchor="middle" fill="#fdba74" font-size="11" font-family="monospace" font-weight="bold">COMBUSTOR</text>
+                    <g transform="translate(105, 100)">
+                        <circle r="44" fill="#0f172a" stroke="#64748b" stroke-width="3"/>
+                        <g class="fan-blade">
+                            ${[0, 45, 90, 135].map(deg => `
+                                <rect x="-3" y="-38" width="6" height="76" rx="2" fill="#cbd5e1" transform="rotate(${deg})"/>
+                            `).join('')}
+                        </g>
+                        <circle r="12" fill="#38bdf8"/>
+                    </g>
+                </svg>`;
+            }
+        }
+
+        // --- REAL-TIME UI & VISUAL EFFECTS UPDATER ---
+        function updateUI() {
+            const tempEl = document.getElementById('temp-display');
+            const gaugeRing = document.getElementById('temp-gauge-ring');
+            const tempPercentEl = document.getElementById('temp-percent');
+            const deltaTempEl = document.getElementById('delta-temp-readout');
+            const perfEl = document.getElementById('effective-perf');
+            const visualizerCard = document.getElementById('visualizer-card');
+            const hardwareGraphic = document.getElementById('hardware-graphic');
+            const thermalBgGlow = document.getElementById('thermal-bg-glow');
+
+            // Format Temperature & Telemetry
+            tempEl.textContent = currentTemp.toFixed(1);
+            deltaTempEl.textContent = `+${(currentTemp - ambientTemp).toFixed(1)}°C`;
+            document.getElementById('telemetry-surface').textContent = surfaceTemp.toFixed(1);
+            document.getElementById('telemetry-clock').textContent = isShutdown ? '0.00' : effectiveClock.toFixed(2);
+
+            // Calculate Gauge Progress
+            const range = currentMachine.shutdownTemp - 10;
+            const progress = Math.max(0, Math.min(1, (currentTemp - 10) / range));
+            const circumference = 263.89;
+            gaugeRing.style.strokeDashoffset = circumference * (1 - progress);
+            tempPercentEl.textContent = `${Math.round(progress * 100)}%`;
+
+            // Telemetry numbers
+            const currentRpm = isShutdown ? 0 : Math.round((coolingPower / 100) * currentMachine.maxRpm);
+            const clockRatio = isShutdown ? 0 : (effectiveClock / currentMachine.maxClock);
+            const currentWatts = isShutdown ? 0 : ((effectiveLoad / 100) * currentMachine.maxWatts * (0.4 + 0.6 * clockRatio));
+            const perfPercent = isShutdown ? 0 : (targetLoad > 0 ? Math.round(((effectiveLoad * effectiveClock) / (targetLoad * targetClock)) * 100) : 100);
+
+            document.getElementById('telemetry-rpm').textContent = currentRpm.toLocaleString('vi-VN');
+            document.getElementById('telemetry-watts').textContent = currentWatts < 100 ? currentWatts.toFixed(1) : Math.round(currentWatts).toLocaleString('vi-VN');
+            perfEl.textContent = `${Math.min(100, perfPercent)}%`;
+
+            // Fan Rotation Speed
+            const fans = document.querySelectorAll('.fan-blade');
+            if (isShutdown || coolingPower === 0) {
+                fans.forEach(f => f.style.animationPlayState = 'paused');
+            } else {
+                const duration = Math.max(0.1, 1.6 - (coolingPower / 100) * 1.48);
+                fans.forEach(f => {
+                    f.style.animationPlayState = 'running';
+                    f.style.setProperty('--fan-duration', `${duration}s`);
+                });
+            }
+
+            // Thermal State & Styling
+            const banner = document.getElementById('status-banner');
+            const statusBadge = document.getElementById('status-badge');
+            const statusDesc = document.getElementById('status-desc');
+            const statusIcon = document.getElementById('status-icon');
+            const statusIconBox = document.getElementById('status-icon-box');
+
+            visualizerCard.classList.remove('danger-glow', 'border-rose-500/60', 'border-amber-500/50');
+            hardwareGraphic.classList.remove('animate-shake-mild', 'animate-shake-intense');
+
+            let themeColor = '#38bdf8';
+
+            if (isShutdown) {
+                themeColor = '#f43f5e';
+                banner.className = 'rounded-2xl p-3.5 border transition-all duration-300 flex flex-wrap items-center justify-between gap-3 bg-rose-950/50 border-rose-500/50 text-rose-200';
+                statusIconBox.className = 'w-9 h-9 rounded-xl bg-rose-500/20 flex items-center justify-center shrink-0';
+                statusIcon.className = 'fa-solid fa-skull-crossbones text-rose-400 text-lg';
+                statusBadge.textContent = 'ĐÃ NGẮT NGUỒN DO QUÁ NHIỆT';
+                statusDesc.textContent = 'Hệ thống đang nguội dần. Nhấn "Khởi động lại" để tiếp tục vận hành.';
+                perfEl.className = 'font-mono font-bold text-rose-500';
+            } else if (currentTemp >= currentMachine.throttleTemp) {
+                themeColor = '#ef4444';
+                banner.className = 'rounded-2xl p-3.5 border transition-all duration-300 flex flex-wrap items-center justify-between gap-3 bg-rose-950/40 border-rose-500/50 text-rose-200';
+                statusIconBox.className = 'w-9 h-9 rounded-xl bg-rose-500/20 flex items-center justify-center shrink-0';
+                statusIcon.className = 'fa-solid fa-triangle-exclamation text-rose-400 text-lg animate-ping';
+                statusBadge.textContent = 'CẢNH BÁO QUÁ NHIỆT & GIẢM XUNG (THROTTLING)';
+                statusDesc.textContent = `Nhiệt độ vượt ${currentMachine.throttleTemp}°C! Xung nhịp bị ép giảm còn ${effectiveClock.toFixed(2)} GHz (${perfPercent}% hiệu năng).`;
+                visualizerCard.classList.add('danger-glow', 'border-rose-500/60');
+                hardwareGraphic.classList.add('animate-shake-intense');
+                perfEl.className = 'font-mono font-bold text-rose-400';
+            } else if (currentTemp >= currentMachine.safeTemp) {
+                themeColor = '#f59e0b';
+                banner.className = 'rounded-2xl p-3.5 border transition-all duration-300 flex flex-wrap items-center justify-between gap-3 bg-amber-950/35 border-amber-500/40 text-amber-200';
+                statusIconBox.className = 'w-9 h-9 rounded-xl bg-amber-500/20 flex items-center justify-center shrink-0';
+                statusIcon.className = 'fa-solid fa-fire-flame-curved text-amber-400 text-lg';
+                statusBadge.textContent = 'TẢI CAO - NHIỆT ĐỘ ĐANG TĂNG';
+                statusDesc.textContent = 'Thiết bị đang nóng lên rõ rệt trên thân máy nhưng vẫn duy trì xung nhịp ổn định.';
+                visualizerCard.classList.add('border-amber-500/50');
+                if (effectiveLoad > 75) hardwareGraphic.classList.add('animate-shake-mild');
+                perfEl.className = 'font-mono font-bold text-amber-400';
+            } else {
+                themeColor = '#38bdf8';
+                banner.className = 'rounded-2xl p-3.5 border transition-all duration-300 flex flex-wrap items-center justify-between gap-3 bg-emerald-950/30 border-emerald-500/30 text-emerald-300';
+                statusIconBox.className = 'w-9 h-9 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0';
+                statusIcon.className = 'fa-solid fa-circle-check text-emerald-400 text-lg';
+                statusBadge.textContent = 'HOẠT ĐỘNG BÌNH THƯỜNG & ỔN ĐỊNH';
+                statusDesc.textContent = 'Nhiệt độ lõi lý tưởng. Hệ thống đạt 100% hiệu suất thiết kế.';
+                if (effectiveLoad > 85) hardwareGraphic.classList.add('animate-shake-mild');
+                perfEl.className = 'font-mono font-bold text-emerald-400';
+            }
+
+            // Apply colors to gauge & ambient glow
+            tempEl.style.color = themeColor;
+            gaugeRing.style.stroke = themeColor;
+            thermalBgGlow.style.background = `radial-gradient(circle at center, ${themeColor} 0%, transparent 70%)`;
+            thermalBgGlow.style.opacity = Math.min(0.45, 0.08 + progress * 0.35);
+
+            // UPDATE ON-BODY THERMAL EFFECTS (Specifically detailed for Galaxy S26 Ultra 5G & all chassis)
+            const heatRatio = Math.max(0, Math.min(1, (currentTemp - 42) / (currentMachine.shutdownTemp - 42)));
+            const isOverheating = currentTemp >= currentMachine.throttleTemp;
+
+            const svgCore = document.getElementById('svg-cpu-core');
+            if (svgCore) {
+                svgCore.style.stroke = themeColor;
+                svgCore.style.fill = isOverheating ? '#450a0a' : '#090d16';
+            }
+
+            // S26 Ultra Specific On-Body Thermal Visuals
+            const s26Chassis = document.getElementById('s26-chassis-frame');
+            const heatStopCore = document.getElementById('heat-stop-core');
+            const heatStopMid = document.getElementById('heat-stop-mid');
+            const chipAura = document.getElementById('s26-chip-aura');
+            const heatWaves = document.getElementById('s26-heat-waves');
+            const hotspotMarkers = document.getElementById('s26-hotspot-markers');
+            const oneUiAlert = document.getElementById('s26-oneui-overheat-alert');
+            const frontScreen = document.getElementById('s26-front-screen');
+            const widgetClock = document.getElementById('s26-widget-clock');
+            const refreshRateText = document.getElementById('s26-refresh-rate');
+
+            if (s26Chassis) {
+                // Armor Aluminum Frame turns warm orange -> glowing red when hot
+                if (isOverheating) {
+                    s26Chassis.style.stroke = '#ef4444';
+                } else if (currentTemp >= currentMachine.safeTemp) {
+                    s26Chassis.style.stroke = '#f97316';
+                } else {
+                    s26Chassis.style.stroke = '#94a3b8';
+                }
+            }
+
+            if (heatStopCore && heatStopMid) {
+                heatStopCore.setAttribute('stop-opacity', (heatRatio * 0.85).toFixed(2));
+                heatStopMid.setAttribute('stop-opacity', (heatRatio * 0.45).toFixed(2));
+            }
+            if (chipAura) {
+                chipAura.setAttribute('opacity', (heatRatio * 0.55).toFixed(2));
+            }
+            if (heatWaves) {
+                heatWaves.setAttribute('opacity', heatRatio > 0.45 ? ((heatRatio - 0.45) * 1.8).toFixed(2) : '0');
+            }
+            if (hotspotMarkers) {
+                hotspotMarkers.setAttribute('opacity', heatRatio > 0.35 ? '1' : '0');
+                const socText = document.getElementById('marker-soc-temp');
+                const frameText = document.getElementById('marker-frame-temp');
+                if (socText) socText.textContent = `SoC: ${currentTemp.toFixed(0)}°C ${isOverheating ? '🔥' : ''}`;
+                if (frameText) frameText.textContent = `Khung viền: ${surfaceTemp.toFixed(1)}°C`;
+            }
+
+            // Front screen updates (One UI overheat banner, auto-dimming, 120Hz -> 60Hz lock)
+            if (oneUiAlert) {
+                oneUiAlert.setAttribute('opacity', isOverheating ? '1' : '0');
+            }
+            if (widgetClock) {
+                widgetClock.textContent = `${effectiveClock.toFixed(2)} GHz • ${currentTemp.toFixed(0)}°C`;
+                widgetClock.setAttribute('fill', isOverheating ? '#f87171' : '#38bdf8');
+            }
+            if (refreshRateText) {
+                refreshRateText.textContent = isOverheating ? '60Hz • Tạm ngắt 60W' : '120Hz • Sạc 60W';
+                refreshRateText.setAttribute('fill', isOverheating ? '#fbbf24' : '#38bdf8');
+            }
+            if (frontScreen && !s26PrivacyActive) {
+                // Screen dims slightly when overheating to save power
+                frontScreen.setAttribute('fill', isOverheating ? '#070b14' : '#0c192c');
+            }
+
+            // Generic chassis border glow for other 5 machines
+            const genericChassis = document.getElementById('generic-chassis');
+            if (genericChassis) {
+                genericChassis.style.stroke = isOverheating ? '#ef4444' : (currentTemp >= currentMachine.safeTemp ? '#f59e0b' : '#475569');
+            }
+        }
+
+        // --- SMOKE PARTICLE EFFECT ---
+        function spawnSmokeParticle() {
+            if (Math.random() > 0.45) return;
+            const container = document.getElementById('smoke-container');
+            const p = document.createElement('div');
+            p.className = 'smoke-particle';
+            const size = 24 + Math.random() * 34;
+            p.style.width = `${size}px`;
+            p.style.height = `${size}px`;
+            p.style.left = `calc(50% + ${(Math.random() - 0.5) * 150}px)`;
+            p.style.top = `calc(50% + ${(Math.random() - 0.5) * 40}px)`;
+            container.appendChild(p);
+            setTimeout(() => p.remove(), 2000);
+        }
+
+        // --- REAL-TIME CANVAS LINE CHART ---
+        function resizeCanvas() {
+            const container = document.getElementById('chart-container');
+            if (!container) return;
+            const dpr = window.devicePixelRatio || 1;
+            chartCanvas.width = container.clientWidth * dpr;
+            chartCanvas.height = container.clientHeight * dpr;
+            ctx.scale(dpr, dpr);
+            drawChart();
+        }
+
+        function drawChart() {
+            const container = document.getElementById('chart-container');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            ctx.clearRect(0, 0, w, h);
+
+            const minVal = 10;
+            const maxVal = currentMachine.shutdownTemp * 1.08;
+            const getY = (val) => h - ((val - minVal) / (maxVal - minVal)) * (h - 16) - 8;
+
+            // Grid lines
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.4)';
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 3; i++) {
+                const gy = (h / 4) * i;
+                ctx.beginPath();
+                ctx.moveTo(0, gy);
+                ctx.lineTo(w, gy);
+                ctx.stroke();
+            }
+
+            // Throttle Threshold Line
+            const throttleY = getY(currentMachine.throttleTemp);
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.6)';
+            ctx.beginPath();
+            ctx.moveTo(0, throttleY);
+            ctx.lineTo(w, throttleY);
+            ctx.stroke();
+            ctx.restore();
+
+            // Shutdown Threshold Line
+            const shutdownY = getY(currentMachine.shutdownTemp);
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.7)';
+            ctx.beginPath();
+            ctx.moveTo(0, shutdownY);
+            ctx.lineTo(w, shutdownY);
+            ctx.stroke();
+            ctx.restore();
+
+            if (tempHistory.length < 2) return;
+            const stepX = w / (MAX_HISTORY - 1);
+
+            const latest = tempHistory[tempHistory.length - 1];
+            let lineColor = '#38bdf8';
+            let fillColor = 'rgba(56, 189, 248, 0.15)';
+            if (latest >= currentMachine.throttleTemp) {
+                lineColor = '#ef4444';
+                fillColor = 'rgba(239, 68, 68, 0.2)';
+            } else if (latest >= currentMachine.safeTemp) {
+                lineColor = '#f59e0b';
+                fillColor = 'rgba(245, 158, 11, 0.18)';
+            }
+
+            ctx.beginPath();
+            tempHistory.forEach((val, idx) => {
+                const x = idx * stepX;
+                const y = getY(val);
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = lineColor;
+            ctx.lineWidth = 2.5;
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+
+            ctx.lineTo((tempHistory.length - 1) * stepX, h);
+            ctx.lineTo(0, h);
+            ctx.closePath();
+            ctx.fillStyle = fillColor;
+            ctx.fill();
+        }
+
+        // --- WEB AUDIO API SYNTHESIZER ---
+        function toggleAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            audioEnabled = !audioEnabled;
+
+            const icon = document.getElementById('icon-audio');
+            const text = document.getElementById('text-audio');
+
+            if (audioEnabled) {
+                icon.className = 'fa-solid fa-volume-high text-sky-400';
+                text.textContent = 'Âm thanh: BẬT';
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark text-slate-400';
+                text.textContent = 'Âm thanh: TẮT';
+            }
+        }
+
+        function playWarningBeep() {
+            if (!audioEnabled || !audioCtx) return;
+            const now = Date.now();
+            if (now - lastBeepTime < 900) return;
+            lastBeepTime = now;
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(660, audioCtx.currentTime + 0.15);
+
+            gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.18);
+        }
+
+        function playShutdownSound() {
+            if (!audioEnabled || !audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(420, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(65, audioCtx.currentTime + 0.6);
+
+            gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.65);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.65);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
